@@ -1,0 +1,28 @@
+FROM golang:1.22-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+COPY internal ./internal
+COPY cmd ./cmd
+RUN CGO_ENABLED=0 GOOS=linux go build -o /out/compiler-worker ./cmd/worker
+
+FROM swift:5.10 AS swift-tools
+RUN which swift-demangle
+
+FROM docker:27-cli
+RUN apk add --no-cache ca-certificates binutils
+# Copy swift-demangle and ALL its glibc/Swift runtime dependencies
+COPY --from=swift-tools /usr/bin/swift-demangle /usr/local/bin/swift-demangle
+COPY --from=swift-tools /usr/lib/swift/linux/libswiftCore.so /usr/lib/swift/linux/libswiftCore.so
+COPY --from=swift-tools /lib/x86_64-linux-gnu/libc.so.6 /lib/x86_64-linux-gnu/libc.so.6
+COPY --from=swift-tools /lib/x86_64-linux-gnu/libm.so.6 /lib/x86_64-linux-gnu/libm.so.6
+COPY --from=swift-tools /lib/x86_64-linux-gnu/libz.so.1 /lib/x86_64-linux-gnu/libz.so.1
+COPY --from=swift-tools /lib/x86_64-linux-gnu/libtinfo.so.6 /lib/x86_64-linux-gnu/libtinfo.so.6
+COPY --from=swift-tools /lib/x86_64-linux-gnu/libstdc++.so.6 /lib/x86_64-linux-gnu/libstdc++.so.6
+COPY --from=swift-tools /lib/x86_64-linux-gnu/libgcc_s.so.1 /lib/x86_64-linux-gnu/libgcc_s.so.1
+COPY --from=swift-tools /lib64/ld-linux-x86-64.so.2 /lib64/ld-linux-x86-64.so.2
+ENV LD_LIBRARY_PATH=/usr/lib/swift/linux:/lib/x86_64-linux-gnu:/lib64
+COPY --from=build /out/compiler-worker /usr/local/bin/compiler-worker
+COPY scripts/worker-start.sh /usr/local/bin/worker-start.sh
+RUN chmod +x /usr/local/bin/worker-start.sh
+EXPOSE 8081
+ENTRYPOINT ["/usr/local/bin/worker-start.sh"]

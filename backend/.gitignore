@@ -1,0 +1,7 @@
+# Binaries (built at repo root by go build)
+/api
+/worker
+*.exe
+
+# OS
+.DS_Store

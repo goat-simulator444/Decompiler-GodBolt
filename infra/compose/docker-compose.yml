@@ -1,0 +1,72 @@
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  worker:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile.worker
+    environment:
+      COMPILE_TIMEOUT_MS: 30000
+      COMPILE_CPU: "1"
+      COMPILE_MEMORY: 512m
+      COMPILE_PIDS_LIMIT: "64"
+      COMPILE_TMP_SIZE: 128m
+      SWIFT_IMAGE: swift:5.10
+      KOTLIN_IMAGE: danysk/kotlin:2.1.10
+      JAVA_IMAGE: eclipse-temurin:21-jdk
+      C_GCC_IMAGE: gcc:13
+      C_CLANG_IMAGE: silkeh/clang:18
+      CPP_GCC_IMAGE: gcc:13
+      CPP_CLANG_IMAGE: silkeh/clang:18
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "-", "http://localhost:8081/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 300s
+
+  api:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile.api
+    environment:
+      WORKER_URL: http://worker:8081/compile
+      REQUEST_TIMEOUT_MS: 60000
+      CACHE_MAX_SIZE: "512"
+      CACHE_TTL_MINUTES: "30"
+      REDIS_ADDR: redis:6379
+      SHORTLINK_TTL_DAYS: "30"
+      SHORTLINK_ID_MIN_LENGTH: "6"
+      SHORTLINK_ID_MAX_LENGTH: "16"
+      SHORTLINK_MAX_CODE_BYTES: "1048576"
+      SHORTLINK_MAX_PAYLOAD_BYTES: "10485760"
+    depends_on:
+      redis:
+        condition: service_healthy
+      worker:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build:
+      context: ../../frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:80"
+    depends_on:
+      - api
+
+volumes:
+  redis_data:

@@ -1,0 +1,8 @@
+aws_region             = "ap-south-1"
+project_name           = "fake-godbolt"
+environment            = "staging"
+share_ttl_days         = 30
+lambda_package_path    = "./artifacts/share_api.zip"
+post_rate_limit_per_5min = 1200
+cloudfront_price_class = "PriceClass_100"
+s3_force_destroy       = true
